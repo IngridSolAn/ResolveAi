@@ -12,7 +12,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -23,6 +23,13 @@ from app.core.models import AnalysisResult, Ticket
 from app.core.ports import Analyzer, KnowledgeBase
 from app.core.service import AnalysisOutcome, run_analysis
 from app.core.telemetry import AnalysisEvent, TelemetryStore
+from app.ticket_manager import (
+    classify_ticket,
+    list_audit_events,
+    list_notifications,
+    mark_notification_sent,
+    record_recurrence_decision,
+)
 
 LOGGER = logging.getLogger("resolveai.api")
 
@@ -31,6 +38,9 @@ class TicketAnalysisRequest(BaseModel):
     ticket_id: int | str
     title: str = Field(default="", max_length=1000)
     description: str = Field(default="", max_length=50000)
+    asset_id: str | None = Field(default=None, max_length=256)
+    sector: str | None = Field(default=None, max_length=256)
+    manager: str | None = Field(default=None, max_length=256)
     # Escopo de isolamento (no GLPI, o entities_id do chamado). Sem ele, a
     # análise é feita sem consultar o histórico.
     tenant_id: int | str | None = None
@@ -41,6 +51,28 @@ class TicketAnalysisRequest(BaseModel):
 class AnalyzeResponse(AnalysisResult):
     # Identifica esta análise para a avaliação (👍/👎) do analista.
     analysis_id: str
+    ticket_id: str
+    sector: str
+    impact: str
+    urgency: str
+    priority: str
+    sla: dict[str, int]
+    sla_resolution_deadline: str
+    recurrence: dict[str, Any]
+    notification_required: bool
+
+
+class RecurrenceDecisionInput(BaseModel):
+    ticket_id: int | str
+    recurrence_key: str = Field(min_length=1, max_length=128)
+    classification: str = Field(min_length=1, max_length=64)
+    actor: str = Field(min_length=1, max_length=256)
+    justification: str = Field(min_length=1, max_length=2000)
+    evidence: str = Field(default="", max_length=2000)
+    asset_id: str | None = Field(default=None, max_length=256)
+    sector: str | None = Field(default=None, max_length=256)
+    starts_at: str | None = None
+    ends_at: str | None = None
 
 
 class FeedbackRequest(BaseModel):
@@ -196,8 +228,11 @@ def analyze(
     cache: Annotated[AnalysisCache, Depends(get_analysis_cache)],
     telemetry: Annotated[TelemetryStore, Depends(get_telemetry)],
 ) -> AnalyzeResponse:
+    ticket_id = str(request.ticket_id).strip()
+    if not ticket_id:
+        raise HTTPException(status_code=422, detail="ticket_id is required.")
     ticket = Ticket(
-        id=str(request.ticket_id),
+        id=ticket_id,
         title=request.title.strip(),
         description=request.description.strip(),
         tenant_id=None if request.tenant_id is None else str(request.tenant_id),
@@ -245,6 +280,33 @@ def analyze(
             ) from error
         cache.set(cache_key, outcome)
 
+    try:
+        operational = classify_ticket(
+            {
+                "ticket_id": ticket.id,
+                "title": ticket.title,
+                "description": ticket.description,
+                "asset_id": request.asset_id,
+                "sector": request.sector,
+                "manager": request.manager,
+            }
+        )
+    except Exception as error:
+        LOGGER.exception("Falha ao gerar recomendação operacional para %s.", ticket.id)
+        _record(
+            telemetry,
+            AnalysisEvent(
+                **base_event,
+                status="error",
+                error_type=type(error).__name__,
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            ),
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Não foi possível gerar a recomendação operacional.",
+        ) from error
+
     _record(
         telemetry,
         AnalysisEvent(
@@ -259,7 +321,19 @@ def analyze(
             confidence=outcome.result.nivel_de_confianca.percentual,
         ),
     )
-    return AnalyzeResponse(**outcome.result.model_dump(), analysis_id=analysis_id)
+    return AnalyzeResponse(
+        **outcome.result.model_dump(),
+        analysis_id=analysis_id,
+        ticket_id=ticket.id,
+        sector=operational["sector"],
+        impact=operational["impact"],
+        urgency=operational["urgency"],
+        priority=operational["priority"],
+        sla=operational["sla"],
+        sla_resolution_deadline=operational["sla_resolution_deadline"],
+        recurrence=operational["recurrence"],
+        notification_required=operational["notification_required"],
+    )
 
 
 @app.post("/feedback", status_code=204, dependencies=[Depends(require_token)])
@@ -302,3 +376,41 @@ def admin_analyses(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> list[dict]:
     return telemetry.recent(limit)
+
+
+@app.post(
+    "/recurrences/decisions",
+    dependencies=[Depends(require_admin)],
+)
+def decide_recurrence(payload: RecurrenceDecisionInput) -> dict[str, Any]:
+    try:
+        return record_recurrence_decision(payload.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.get("/audit", dependencies=[Depends(require_admin)])
+def audit(
+    ticket_id: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> dict[str, list[dict[str, Any]]]:
+    return {"events": list_audit_events(ticket_id=ticket_id, limit=limit)}
+
+
+@app.get("/notifications", dependencies=[Depends(require_admin)])
+def notifications(
+    status: Literal["pending", "sent"] | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> dict[str, list[dict[str, Any]]]:
+    return {"notifications": list_notifications(status=status, limit=limit)}
+
+
+@app.post(
+    "/notifications/{notification_id}/mark-sent",
+    dependencies=[Depends(require_admin)],
+)
+def mark_sent(notification_id: int) -> dict[str, Any]:
+    try:
+        return mark_notification_sent(notification_id)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error

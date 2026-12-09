@@ -45,9 +45,17 @@ The GLPI plugin validates this response and renders each block separately using
 text nodes, not model-generated HTML. Configure HTTPS in production; the plugin
 verifies TLS certificates and does not follow redirects.
 
-The current ResolveAI FastAPI backend only exposes `/health`. The insights
-endpoint described above must be implemented in the backend before the plugin
-can return analysis.
+The ResolveAI FastAPI backend exposes `/health`, `/analyze`, `/feedback`,
+`/admin/metrics`, `/admin/analyses`, `/recurrences/decisions`, `/audit`,
+`/notifications`, and `/notifications/{id}/mark-sent`. The analysis also
+returns an operational recommendation with sector, impact, urgency, priority,
+SLA, and a recurrence warning; it remains a suggestion for human review and
+never closes a ticket or confirms recurrence automatically.
+
+The recurrence, audit, and notification-management endpoints require the
+separate `RESOLVEAI_ADMIN_TOKEN`. `/analyze` and `/feedback` use
+`RESOLVEAI_API_TOKEN` when configured. A manager notification is added to the
+outbox only when a manager value is supplied by a trusted caller.
 
 ## Layout
 
@@ -70,6 +78,9 @@ can return analysis.
   *Tools* (Ferramentas), visible only to Super-Admin (`config` UPDATE right).
   `admin.php` re-checks the right and reads the backend `/admin/*` telemetry
   server-to-server; the admin token never reaches the browser.
+- The backend stores recurrence decisions, audit events, and notification
+  outbox entries in a separate SQLite database at
+  `RESOLVEAI_DB_PATH` (persisted under `/app/data` in Docker).
 
 ## Security notes
 

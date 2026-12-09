@@ -283,6 +283,53 @@
                 section('Nível de confiança', meter),
                 section('Passos sugeridos de teste', payload.passos_sugeridos_de_teste)
             );
+            if (payload.priority && payload.sector) {
+                body.appendChild(
+                    section(
+                        'Recomendação operacional',
+                        el(
+                            'p',
+                            'resolveai-text',
+                            'Setor: ' + payload.sector
+                                + ' · Impacto: ' + payload.impact
+                                + ' · Urgência: ' + payload.urgency
+                                + ' · Prioridade: ' + payload.priority
+                        )
+                    )
+                );
+            }
+            if (
+                payload.sla
+                && Number.isInteger(payload.sla.response_minutes)
+                && Number.isInteger(payload.sla.resolution_minutes)
+            ) {
+                body.appendChild(
+                    section(
+                        'SLA sugerido',
+                        el(
+                            'p',
+                            'resolveai-text',
+                            'Resposta em até ' + payload.sla.response_minutes
+                                + ' min · Resolução em até '
+                                + payload.sla.resolution_minutes + ' min'
+                        )
+                    )
+                );
+            }
+            if (payload.recurrence && typeof payload.recurrence.status === 'string') {
+                body.appendChild(
+                    section(
+                        'Recorrência',
+                        el(
+                            'p',
+                            'resolveai-text',
+                            payload.recurrence.status === 'planned_maintenance'
+                                ? 'Dentro de uma janela de manutenção registrada.'
+                                : 'Possível recorrência; requer validação humana.'
+                        )
+                    )
+                );
+            }
             if (typeof payload.analysis_id === 'string' && payload.analysis_id) {
                 body.appendChild(buildFeedback(payload.analysis_id));
             }

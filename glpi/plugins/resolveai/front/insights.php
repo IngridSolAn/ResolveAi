@@ -90,4 +90,13 @@ resolveai_json_response(200, [
     'diagnostico_e_evidencias'  => $result['diagnostico_e_evidencias'],
     'nivel_de_confianca'        => $result['nivel_de_confianca'],
     'passos_sugeridos_de_teste' => $result['passos_sugeridos_de_teste'],
+    'ticket_id'                 => $result['ticket_id'] ?? $ticketId,
+    'sector'                    => $result['sector'] ?? null,
+    'impact'                    => $result['impact'] ?? null,
+    'urgency'                   => $result['urgency'] ?? null,
+    'priority'                  => $result['priority'] ?? null,
+    'sla'                       => $result['sla'] ?? null,
+    'sla_resolution_deadline'   => $result['sla_resolution_deadline'] ?? null,
+    'recurrence'                => $result['recurrence'] ?? null,
+    'notification_required'     => $result['notification_required'] ?? false,
 ]);

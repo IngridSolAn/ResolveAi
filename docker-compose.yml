@@ -55,6 +55,7 @@ services:
       # Token que o GLPI usa para ler a telemetria do Painel da IA (/admin/*)
       - RESOLVEAI_ADMIN_TOKEN=${RESOLVEAI_ADMIN_TOKEN:-}
       - TELEMETRY_DB_PATH=/app/data/telemetry.db
+      - RESOLVEAI_DB_PATH=/app/data/resolveai.db
       # IA: ollama (gratuita, padrão) | claude (paga) | offline
       - RESOLVEAI_LLM=${RESOLVEAI_LLM:-ollama}
       - OLLAMA_HOST=http://ollama:11434

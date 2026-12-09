@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app import ticket_manager
 from app.config import Settings
 from app.core.models import AnalysisResult, ConfidenceLevel, SimilarCase, Ticket
 from app.core.cache import AnalysisCache
@@ -58,7 +59,12 @@ def knowledge_base() -> FakeKnowledgeBase:
 
 
 @pytest.fixture(autouse=True)
-def overrides(analyzer: RecordingAnalyzer, knowledge_base: FakeKnowledgeBase):
+def overrides(
+    analyzer: RecordingAnalyzer,
+    knowledge_base: FakeKnowledgeBase,
+    tmp_path,
+    monkeypatch,
+):
     app.dependency_overrides[get_analyzer] = lambda: analyzer
     app.dependency_overrides[get_knowledge_base] = lambda: knowledge_base
     app.dependency_overrides[get_settings] = lambda: Settings(api_token="")
@@ -66,6 +72,8 @@ def overrides(analyzer: RecordingAnalyzer, knowledge_base: FakeKnowledgeBase):
     app.dependency_overrides[get_analysis_cache] = lambda: cache
     store = SQLiteTelemetryStore(":memory:")
     app.dependency_overrides[get_telemetry] = lambda: store
+    monkeypatch.setattr(ticket_manager, "DB_PATH", tmp_path / "operations.db")
+    ticket_manager.ensure_database()
     yield
     app.dependency_overrides.clear()
 
@@ -216,3 +224,78 @@ def test_admin_endpoints_require_the_admin_token_not_the_api_token() -> None:
     assert admin.json()["totals"]["analyses"] == 1
     recent = client.get("/admin/analyses", headers={"Authorization": "Bearer admin"})
     assert recent.json()[0]["ticket_id"] == "1"
+
+
+def test_operational_recommendation_and_notifications_are_admin_protected() -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(admin_token="admin")
+    body = {
+        "ticket_id": 202,
+        "title": "Servidor crítico em produção indisponível",
+        "description": "Todos os usuários estão bloqueados.",
+        "sector": "Infraestrutura",
+        "manager": "infra.manager@example.com",
+    }
+
+    first = client.post("/analyze", json=body)
+    second = client.post("/analyze", json=body)
+
+    assert first.status_code == 200
+    recommendation = first.json()
+    assert recommendation["priority"] == "P1"
+    assert recommendation["sector"] == "Infraestrutura"
+    assert recommendation["notification_required"] is True
+    assert second.status_code == 200
+
+    assert client.get("/notifications").status_code == 401
+    notifications = client.get(
+        "/notifications",
+        params={"status": "pending"},
+        headers={"Authorization": "Bearer admin"},
+    )
+    assert notifications.status_code == 200
+    items = notifications.json()["notifications"]
+    assert len([item for item in items if item["ticket_id"] == "202"]) == 1
+
+
+def test_recurrence_decisions_require_admin_and_audit_minimizes_payload() -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(admin_token="admin")
+    body = {
+        "ticket_id": "INC-303",
+        "recurrence_key": "safe-recurrence-key",
+        "classification": "maintenance_planned",
+        "actor": "Gestor de Redes",
+        "justification": "Janela aprovada pelo gestor.",
+        "evidence": "PRIVATE-CONTACT-DATA",
+        "sector": "Redes",
+        "starts_at": "2026-12-09T02:00:00+00:00",
+        "ends_at": "2026-12-09T03:00:00+00:00",
+    }
+
+    assert client.post("/recurrences/decisions", json=body).status_code == 401
+    response = client.post(
+        "/recurrences/decisions",
+        json=body,
+        headers={"Authorization": "Bearer admin"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["ticket_id"] == "INC-303"
+    invalid_time = client.post(
+        "/recurrences/decisions",
+        json={
+            **body,
+            "recurrence_key": "naive-time-key",
+            "starts_at": "2026-12-09T02:00:00",
+        },
+        headers={"Authorization": "Bearer admin"},
+    )
+    assert invalid_time.status_code == 422
+
+    events = client.get(
+        "/audit",
+        params={"ticket_id": "INC-303"},
+        headers={"Authorization": "Bearer admin"},
+    ).json()["events"]
+    assert len(events) == 1
+    assert "PRIVATE-CONTACT-DATA" not in events[0]["payload"]
+    assert "recurrence_key" in events[0]["payload"]
