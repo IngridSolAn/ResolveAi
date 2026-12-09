@@ -38,9 +38,14 @@ The GLPI plugin validates this response and renders each block separately using
 text nodes, not model-generated HTML. Configure HTTPS in production; the plugin
 verifies TLS certificates and does not follow redirects.
 
-The current ResolveAI FastAPI backend only exposes `/health`. The insights
-endpoint described above must be implemented in the backend before the plugin
-can return analysis.
+The ResolveAI FastAPI backend exposes `/health`, `/analyze`, `/recurrences/decisions`,
+`/notifications`, and `/audit`. Set `RESOLVEAI_API_URL` to the `/analyze`
+endpoint in production.
+
+The agent recommends sector, impact, urgency, priority and SLA. It never closes
+the ticket or confirms recurrence automatically. Recurrence and planned
+maintenance decisions require an authorized manager and are persisted in the
+append-only audit tables.
 
 ## Layout
 

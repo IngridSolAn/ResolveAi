@@ -61,6 +61,37 @@
             'Passos Sugeridos de Teste',
             payload.passos_sugeridos_de_teste
         );
+
+        if (payload.priority && payload.sector) {
+            appendSection(
+                body,
+                'Recomendação Operacional',
+                'Setor: ' + payload.sector
+                    + '\nImpacto: ' + payload.impact
+                    + '\nUrgência: ' + payload.urgency
+                    + '\nPrioridade: ' + payload.priority
+            );
+        }
+
+        if (payload.sla) {
+            appendSection(
+                body,
+                'SLA',
+                'Resposta em até ' + payload.sla.response_minutes + ' minutos'
+                    + '\nResolução em até ' + payload.sla.resolution_minutes + ' minutos'
+            );
+        }
+
+        if (payload.recurrence) {
+            appendSection(
+                body,
+                'Recorrência',
+                payload.recurrence.status === 'planned_maintenance'
+                    ? 'Dentro de uma janela de manutenção prevista.'
+                    : 'Provável recorrência; requer confirmação do gestor da área.'
+            );
+        }
+
         body.setAttribute('aria-busy', 'false');
     }
 

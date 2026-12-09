@@ -4,5 +4,12 @@ services:
       context: ./backend
     env_file:
       - .env
+    environment:
+      RESOLVEAI_DB_PATH: /data/resolveai.db
     ports:
       - "8000:8000"
+    volumes:
+      - resolveai-data:/data
+
+volumes:
+  resolveai-data:
