@@ -11,6 +11,11 @@ from pathlib import Path
 
 from app.core.models import AnalysisResult, SimilarCase, Ticket
 from app.core.ports import Analyzer, KnowledgeBase, TicketSource
+from app.security import (
+    PromptInjectionDetected,
+    apply_output_guardrail,
+    redact_unprovided_case_references,
+)
 
 LOGGER = logging.getLogger("resolveai.core")
 INITIAL_WATERMARK = "1970-01-01 00:00:00"
@@ -54,10 +59,15 @@ def run_analysis(
     if knowledge_base is not None and ticket.tenant_id and query:
         try:
             retrieved = knowledge_base.search(query, ticket.tenant_id, limit)
-        except Exception:
+        except PromptInjectionDetected:
+            raise
+        except Exception as error:
             # Sem histórico a análise continua: o prompt já orienta o modelo a
             # declarar que não encontrou casos semelhantes.
-            LOGGER.exception("Falha ao consultar a base de conhecimento.")
+            LOGGER.error(
+                "Falha ao consultar a base de conhecimento (erro %s).",
+                type(error).__name__,
+            )
     used = retrieved
     if max_distance is not None:
         used = [
@@ -65,8 +75,25 @@ def run_analysis(
             for case in retrieved
             if case.distance is None or case.distance <= max_distance
         ]
+    result = analyzer.analyze(ticket, used)
+    allowed_ids = {case.id for case in used}
+    result_data = apply_output_guardrail(result.model_dump())
+    result_data["diagnostico_e_evidencias"] = redact_unprovided_case_references(
+        result_data["diagnostico_e_evidencias"], allowed_ids
+    )
+    result_data["nivel_de_confianca"]["justificativa"] = (
+        redact_unprovided_case_references(
+            result_data["nivel_de_confianca"]["justificativa"], allowed_ids
+        )
+    )
+    result_data["passos_sugeridos_de_teste"] = [
+        redact_unprovided_case_references(step, allowed_ids)
+        for step in result_data["passos_sugeridos_de_teste"]
+    ]
     return AnalysisOutcome(
-        result=analyzer.analyze(ticket, used), retrieved=retrieved, used=used
+        result=AnalysisResult.model_validate(result_data),
+        retrieved=retrieved,
+        used=used,
     )
 
 

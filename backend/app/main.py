@@ -1,10 +1,3 @@
-<<<<<<< HEAD
-from typing import Any
-
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
-
-=======
 """API HTTP do ResolveAI.
 
 Esta camada só traduz HTTP <-> modelos neutros e monta as dependências. A
@@ -30,7 +23,17 @@ from app.core.models import AnalysisResult, Ticket
 from app.core.ports import Analyzer, KnowledgeBase
 from app.core.service import AnalysisOutcome, run_analysis
 from app.core.telemetry import AnalysisEvent, TelemetryStore
->>>>>>> port/resolveai-governance
+from app.killswitch import (
+    ativar_killswitch,
+    desativar_killswitch,
+    killswitch_status,
+    verificar_killswitch_ou_abortar,
+)
+from app.security import (
+    PromptInjectionDetected,
+    contains_prompt_injection,
+    sanitize_text,
+)
 from app.ticket_manager import (
     classify_ticket,
     list_audit_events,
@@ -38,49 +41,6 @@ from app.ticket_manager import (
     mark_notification_sent,
     record_recurrence_decision,
 )
-<<<<<<< HEAD
-
-app = FastAPI(
-    title="ResolveAI",
-    description="Assistente de triagem e gestão operacional de chamados de TI.",
-    version="0.2.0",
-)
-
-
-class TicketInput(BaseModel):
-    ticket_id: int = Field(gt=0)
-    title: str = Field(min_length=1)
-    description: str = ""
-    asset_id: str | None = None
-    sector: str | None = None
-    manager: str | None = None
-
-
-class RecurrenceDecisionInput(BaseModel):
-    ticket_id: int = Field(gt=0)
-    recurrence_key: str = Field(min_length=1)
-    classification: str
-    actor: str = Field(min_length=1)
-    justification: str = Field(min_length=1)
-    evidence: str = ""
-    asset_id: str | None = None
-    sector: str | None = None
-    starts_at: str | None = None
-    ends_at: str | None = None
-
-
-@app.get("/health")
-def health_check() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-@app.post("/analyze")
-def analyze_ticket(payload: TicketInput) -> dict[str, Any]:
-    return classify_ticket(payload.model_dump())
-
-
-@app.post("/recurrences/decisions")
-=======
 
 LOGGER = logging.getLogger("resolveai.api")
 
@@ -130,6 +90,13 @@ class FeedbackRequest(BaseModel):
     analysis_id: str = Field(min_length=1, max_length=64)
     helpful: bool
     comment: str | None = Field(default=None, max_length=1000)
+
+
+class KillSwitchActivationRequest(BaseModel):
+    motivo: str = Field(
+        default="Acionado manualmente pelo administrador",
+        max_length=500,
+    )
 
 
 app = FastAPI(
@@ -203,8 +170,11 @@ def get_knowledge_base() -> KnowledgeBase | None:
             path=settings.chroma_path,
             name=settings.chroma_collection,
         )
-    except Exception:
-        LOGGER.exception("ChromaDB indisponível: análises seguirão sem histórico.")
+    except Exception as error:
+        LOGGER.error(
+            "ChromaDB indisponível (erro %s); análises seguirão sem histórico.",
+            type(error).__name__,
+        )
         get_knowledge_base.cache_clear()  # tenta de novo na próxima requisição
         return None
     return ChromaKnowledgeBase(collection)
@@ -256,8 +226,10 @@ def _record(telemetry: TelemetryStore, event: AnalysisEvent) -> None:
     # A telemetria nunca pode derrubar a análise.
     try:
         telemetry.record(event)
-    except Exception:
-        LOGGER.exception("Falha ao registrar a telemetria da análise.")
+    except Exception as error:
+        LOGGER.error(
+            "Falha ao registrar telemetria (erro %s).", type(error).__name__
+        )
 
 
 @app.get("/")
@@ -269,7 +241,10 @@ def health_check() -> dict[str, str]:
 @app.post(
     "/analyze",
     response_model=AnalyzeResponse,
-    dependencies=[Depends(require_token)],
+    dependencies=[
+        Depends(require_token),
+        Depends(verificar_killswitch_ou_abortar),
+    ],
 )
 def analyze(
     request: TicketAnalysisRequest,
@@ -282,6 +257,16 @@ def analyze(
     ticket_id = str(request.ticket_id).strip()
     if not ticket_id:
         raise HTTPException(status_code=422, detail="ticket_id is required.")
+    if contains_prompt_injection(request.title) or contains_prompt_injection(
+        request.description
+    ):
+        LOGGER.warning(
+            "Blocked prompt injection in ticket %s before analysis.", ticket_id
+        )
+        raise HTTPException(
+            status_code=422,
+            detail="Conteúdo suspeito no chamado. A análise não foi enviada à IA.",
+        )
     ticket = Ticket(
         id=ticket_id,
         title=request.title.strip(),
@@ -315,8 +300,34 @@ def analyze(
                 limit=settings.rag_limit,
                 max_distance=settings.rag_max_distance,
             )
+        except PromptInjectionDetected as error:
+            LOGGER.warning(
+                "Blocked analysis for ticket %s because suspicious instructions "
+                "were detected in untrusted content.",
+                ticket.id,
+            )
+            _record(
+                telemetry,
+                AnalysisEvent(
+                    **base_event,
+                    status="error",
+                    error_type=type(error).__name__,
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                ),
+            )
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Um caso recuperado contém instruções suspeitas. "
+                    "A análise foi bloqueada."
+                ),
+            ) from None
         except Exception as error:
-            LOGGER.exception("Falha ao analisar o chamado %s.", ticket.id)
+            LOGGER.error(
+                "Falha ao analisar chamado %s (erro %s).",
+                ticket.id,
+                type(error).__name__,
+            )
             _record(
                 telemetry,
                 AnalysisEvent(
@@ -343,7 +354,11 @@ def analyze(
             }
         )
     except Exception as error:
-        LOGGER.exception("Falha ao gerar recomendação operacional para %s.", ticket.id)
+        LOGGER.error(
+            "Falha na recomendação operacional do chamado %s (erro %s).",
+            ticket.id,
+            type(error).__name__,
+        )
         _record(
             telemetry,
             AnalysisEvent(
@@ -392,7 +407,7 @@ def feedback(
     request: FeedbackRequest,
     telemetry: Annotated[TelemetryStore, Depends(get_telemetry)],
 ) -> None:
-    comment = request.comment.strip() if request.comment else None
+    comment = sanitize_text(request.comment.strip()) if request.comment else None
     if not telemetry.add_feedback(request.analysis_id, request.helpful, comment or None):
         raise HTTPException(status_code=404, detail="Análise não encontrada.")
 
@@ -400,6 +415,52 @@ def feedback(
 # --- Telemetria para o Painel da IA ---------------------------------------
 # O painel em si fica no GLPI (Ferramentas > Painel da IA, só Super-Admin),
 # que chama estes endpoints servidor a servidor com o RESOLVEAI_ADMIN_TOKEN.
+
+@app.get("/admin/killswitch", dependencies=[Depends(require_admin)])
+def admin_killswitch_status() -> dict[str, bool]:
+    return killswitch_status()
+
+
+@app.post("/admin/killswitch/activate", dependencies=[Depends(require_admin)])
+def admin_activate_killswitch(
+    request: KillSwitchActivationRequest,
+) -> dict[str, bool]:
+    try:
+        ativar_killswitch(request.motivo.strip() or "Acionado pelo administrador")
+    except OSError as error:
+        LOGGER.error(
+            "Não foi possível ativar o Kill Switch (erro %s).",
+            type(error).__name__,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Não foi possível ativar o Kill Switch.",
+        ) from error
+    LOGGER.warning("Kill Switch ativado por administrador.")
+    return killswitch_status()
+
+
+@app.post("/admin/killswitch/deactivate", dependencies=[Depends(require_admin)])
+def admin_deactivate_killswitch() -> dict[str, bool]:
+    try:
+        desativar_killswitch()
+    except OSError as error:
+        LOGGER.error(
+            "Não foi possível desativar o Kill Switch (erro %s).",
+            type(error).__name__,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Não foi possível desativar o Kill Switch.",
+        ) from error
+    state = killswitch_status()
+    if state["environment_active"]:
+        LOGGER.warning(
+            "Kill Switch permanece ativo pela variável RESOLVEAI_KILLSWITCH."
+        )
+    else:
+        LOGGER.warning("Kill Switch desativado por administrador.")
+    return state
 
 
 @app.get("/admin/metrics", dependencies=[Depends(require_admin)])
@@ -433,7 +494,6 @@ def admin_analyses(
     "/recurrences/decisions",
     dependencies=[Depends(require_admin)],
 )
->>>>>>> port/resolveai-governance
 def decide_recurrence(payload: RecurrenceDecisionInput) -> dict[str, Any]:
     try:
         return record_recurrence_decision(payload.model_dump())
@@ -441,19 +501,6 @@ def decide_recurrence(payload: RecurrenceDecisionInput) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
-<<<<<<< HEAD
-@app.get("/audit")
-def audit(ticket_id: int | None = None, limit: int = 100) -> dict[str, Any]:
-    return {"events": list_audit_events(ticket_id=ticket_id, limit=limit)}
-
-
-@app.get("/notifications")
-def notifications(status: str | None = None, limit: int = 100) -> dict[str, Any]:
-    return {"notifications": list_notifications(status=status, limit=limit)}
-
-
-@app.post("/notifications/{notification_id}/mark-sent")
-=======
 @app.get("/audit", dependencies=[Depends(require_admin)])
 def audit(
     ticket_id: str | None = None,
@@ -474,7 +521,6 @@ def notifications(
     "/notifications/{notification_id}/mark-sent",
     dependencies=[Depends(require_admin)],
 )
->>>>>>> port/resolveai-governance
 def mark_sent(notification_id: int) -> dict[str, Any]:
     try:
         return mark_notification_sent(notification_id)

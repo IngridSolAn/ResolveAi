@@ -6,7 +6,11 @@ sua plataforma para estes modelos, e o núcleo trabalha só com eles.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.security import sanitize_output_text, sanitize_text
 
 
 class Ticket(BaseModel):
@@ -20,6 +24,11 @@ class Ticket(BaseModel):
     # sem ele, a análise é feita sem histórico.
     tenant_id: str | None = None
 
+    @field_validator("title", "description", mode="before")
+    @classmethod
+    def mask_ticket_text(cls, value: str) -> str:
+        return sanitize_text(value) if isinstance(value, str) else value
+
 
 class ResolvedTicket(BaseModel):
     """Chamado já solucionado, usado como conhecimento para o RAG."""
@@ -32,6 +41,16 @@ class ResolvedTicket(BaseModel):
     solutions: list[str] = Field(default_factory=list)
     followups: list[str] = Field(default_factory=list)
     updated_at: str  # "AAAA-MM-DD HH:MM:SS" em UTC
+
+    @field_validator("title", "description", mode="before")
+    @classmethod
+    def mask_ticket_text(cls, value: str) -> str:
+        return sanitize_text(value) if isinstance(value, str) else value
+
+    @field_validator("solutions", "followups")
+    @classmethod
+    def mask_ticket_notes(cls, values: list[str]) -> list[str]:
+        return [sanitize_text(value) for value in values]
 
     def to_document(self) -> str:
         sections = [
@@ -52,15 +71,45 @@ class SimilarCase(BaseModel):
     content: str
     distance: float | None = None
 
+    @field_validator("content", mode="before")
+    @classmethod
+    def mask_case_content(cls, value: str) -> str:
+        return sanitize_text(value) if isinstance(value, str) else value
+
 
 class ConfidenceLevel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     percentual: int = Field(ge=0, le=100)
-    justificativa: str = Field(min_length=1)
+    justificativa: str = Field(min_length=1, max_length=500)
 
 
 class AnalysisResult(BaseModel):
     """Contrato de resposta do /analyze, consumido pelo plugin do GLPI."""
 
-    diagnostico_e_evidencias: str = Field(min_length=1)
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    diagnostico_e_evidencias: str = Field(min_length=1, max_length=2000)
     nivel_de_confianca: ConfidenceLevel
-    passos_sugeridos_de_teste: list[str]
+    passos_sugeridos_de_teste: list[
+        Annotated[str, Field(min_length=1, max_length=500)]
+    ] = Field(max_length=10)
+
+    @field_validator("diagnostico_e_evidencias", mode="before")
+    @classmethod
+    def mask_diagnosis(cls, value: object) -> object:
+        return sanitize_output_text(value) if isinstance(value, str) else value
+
+    @field_validator("passos_sugeridos_de_teste")
+    @classmethod
+    def mask_test_steps(cls, values: list[str]) -> list[str]:
+        return [sanitize_output_text(value) for value in values]
+
+    @field_validator("nivel_de_confianca")
+    @classmethod
+    def mask_confidence_justification(
+        cls, value: ConfidenceLevel
+    ) -> ConfidenceLevel:
+        return value.model_copy(
+            update={"justificativa": sanitize_output_text(value.justificativa)}
+        )

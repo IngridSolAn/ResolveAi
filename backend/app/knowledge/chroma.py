@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from app.core.models import ResolvedTicket, SimilarCase
+from app.security import PromptInjectionDetected, contains_prompt_injection
 
 
 class ChromaKnowledgeBase:
@@ -51,17 +52,24 @@ class ChromaKnowledgeBase:
         metadatas = (result.get("metadatas") or [[]])[0]
         distances = (result.get("distances") or [[None] * len(ids)])[0]
 
-        return [
-            SimilarCase(
-                id=str((metadata or {}).get("ticket_id", doc_id)),
-                source=str((metadata or {}).get("source", "")),
-                content=document or "",
-                distance=distance,
+        cases: list[SimilarCase] = []
+        for doc_id, document, metadata, distance in zip(
+            ids, documents, metadatas, distances
+        ):
+            content = document or ""
+            if contains_prompt_injection(content):
+                raise PromptInjectionDetected(
+                    "Suspicious instruction found in a retrieved document."
+                )
+            cases.append(
+                SimilarCase(
+                    id=str((metadata or {}).get("ticket_id", doc_id)),
+                    source=str((metadata or {}).get("source", "")),
+                    content=content,
+                    distance=distance,
+                )
             )
-            for doc_id, document, metadata, distance in zip(
-                ids, documents, metadatas, distances
-            )
-        ]
+        return cases
 
 
 def create_collection(

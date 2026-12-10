@@ -5,10 +5,7 @@ import json
 import os
 import sqlite3
 import threading
-<<<<<<< HEAD
-=======
 import unicodedata
->>>>>>> port/resolveai-governance
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -30,11 +27,7 @@ def ensure_database() -> None:
             CREATE TABLE IF NOT EXISTS audit_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 occurred_at TEXT NOT NULL,
-<<<<<<< HEAD
-                ticket_id INTEGER,
-=======
                 ticket_id TEXT,
->>>>>>> port/resolveai-governance
                 asset_id TEXT,
                 sector TEXT,
                 action TEXT NOT NULL,
@@ -48,11 +41,7 @@ def ensure_database() -> None:
             """
             CREATE TABLE IF NOT EXISTS recurrence_decisions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-<<<<<<< HEAD
-                ticket_id INTEGER NOT NULL,
-=======
                 ticket_id TEXT NOT NULL,
->>>>>>> port/resolveai-governance
                 recurrence_key TEXT NOT NULL,
                 classification TEXT NOT NULL,
                 actor TEXT NOT NULL,
@@ -68,11 +57,7 @@ def ensure_database() -> None:
             """
             CREATE TABLE IF NOT EXISTS notifications (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-<<<<<<< HEAD
-                ticket_id INTEGER NOT NULL,
-=======
                 ticket_id TEXT NOT NULL,
->>>>>>> port/resolveai-governance
                 sector TEXT NOT NULL,
                 manager TEXT NOT NULL,
                 priority TEXT NOT NULL,
@@ -89,9 +74,6 @@ ensure_database()
 
 
 def normalize(value: str) -> str:
-<<<<<<< HEAD
-    return " ".join(value.lower().strip().split())
-=======
     normalized = unicodedata.normalize("NFKD", value.casefold())
     without_accents = "".join(
         character
@@ -99,7 +81,6 @@ def normalize(value: str) -> str:
         if not unicodedata.combining(character)
     )
     return " ".join(without_accents.strip().split())
->>>>>>> port/resolveai-governance
 
 
 def detect_sector(title: str, description: str) -> str:
@@ -168,16 +149,12 @@ def sla_for(priority: str) -> dict[str, int]:
     }[priority]
 
 
-<<<<<<< HEAD
-def recurrence_key(ticket_id: int, sector: str, asset_id: str | None, title: str) -> str:
-=======
 def recurrence_key(
     ticket_id: int | str,
     sector: str,
     asset_id: str | None,
     title: str,
 ) -> str:
->>>>>>> port/resolveai-governance
     basis = f"{ticket_id}:{sector}:{asset_id or ''}:{normalize(title)}"
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()
 
@@ -205,13 +182,9 @@ def is_planned_maintenance(
 
 
 def classify_ticket(payload: dict[str, Any]) -> dict[str, Any]:
-<<<<<<< HEAD
-    ticket_id = int(payload["ticket_id"])
-=======
     ticket_id = str(payload["ticket_id"]).strip()
     if not ticket_id:
         raise ValueError("ticket_id e obrigatorio")
->>>>>>> port/resolveai-governance
     title = str(payload.get("title", "")).strip()
     description = str(payload.get("description", "")).strip()
     asset_id = str(payload.get("asset_id") or payload.get("device_id") or "").strip() or None
@@ -231,25 +204,6 @@ def classify_ticket(payload: dict[str, Any]) -> dict[str, Any]:
         if priority in ("P1", "P2"):
             manager = str(payload.get("manager") or payload.get("sector_manager") or "").strip()
             if manager:
-<<<<<<< HEAD
-                connection.execute(
-                    """
-                    INSERT INTO notifications (
-                        ticket_id, sector, manager, priority, reason, sla_deadline,
-                        status, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
-                    """,
-                    (
-                        ticket_id,
-                        sector,
-                        manager,
-                        priority,
-                        f"Chamado {priority} com impacto {impact} e urgencia {urgency}.",
-                        resolution_deadline.isoformat(),
-                        now.isoformat(),
-                    ),
-                )
-=======
                 existing = connection.execute(
                     """
                     SELECT 1 FROM notifications
@@ -276,7 +230,6 @@ def classify_ticket(payload: dict[str, Any]) -> dict[str, Any]:
                             now.isoformat(),
                         ),
                     )
->>>>>>> port/resolveai-governance
 
     return {
         "diagnostico_e_evidencias": (
@@ -322,22 +275,15 @@ def record_recurrence_decision(payload: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("maintenance_planned requer starts_at e ends_at")
         start = datetime.fromisoformat(str(starts_at))
         end = datetime.fromisoformat(str(ends_at))
-<<<<<<< HEAD
-=======
         if start.tzinfo is None or end.tzinfo is None:
             raise ValueError("starts_at e ends_at devem incluir fuso horario")
->>>>>>> port/resolveai-governance
         if end <= start:
             raise ValueError("ends_at deve ser posterior a starts_at")
 
     now = utc_now()
-<<<<<<< HEAD
-    ticket_id = int(payload["ticket_id"])
-=======
     ticket_id = str(payload["ticket_id"]).strip()
     if not ticket_id:
         raise ValueError("ticket_id e obrigatorio")
->>>>>>> port/resolveai-governance
     recurrence_key_value = str(payload["recurrence_key"])
     actor = str(payload["actor"]).strip()
     justification = str(payload["justification"]).strip()
@@ -379,9 +325,6 @@ def record_recurrence_decision(payload: dict[str, Any]) -> dict[str, Any]:
                 str(payload.get("sector") or ""),
                 actor,
                 justification,
-<<<<<<< HEAD
-                json.dumps(payload, ensure_ascii=False, default=str),
-=======
                 json.dumps(
                     {
                         "classification": classification,
@@ -389,7 +332,6 @@ def record_recurrence_decision(payload: dict[str, Any]) -> dict[str, Any]:
                     },
                     ensure_ascii=False,
                 ),
->>>>>>> port/resolveai-governance
             ),
         )
 
@@ -401,14 +343,10 @@ def record_recurrence_decision(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-<<<<<<< HEAD
-def list_audit_events(ticket_id: int | None = None, limit: int = 100) -> list[dict[str, Any]]:
-=======
 def list_audit_events(
     ticket_id: int | str | None = None,
     limit: int = 100,
 ) -> list[dict[str, Any]]:
->>>>>>> port/resolveai-governance
     query = "SELECT id, occurred_at, ticket_id, asset_id, sector, action, actor, justification, payload FROM audit_events"
     parameters: list[Any] = []
     if ticket_id is not None:

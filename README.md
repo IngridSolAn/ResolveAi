@@ -231,6 +231,22 @@ Depois, saia e entre de novo no GLPI para o item aparecer no menu.
 - **Painel desativado sem token:** se `RESOLVEAI_ADMIN_TOKEN` não estiver definido, o painel mostra um aviso de configuração.
 - **Onde os dados ficam:** a telemetria é gravada num SQLite (`TELEMETRY_DB_PATH`), no volume `backend_data`, e guarda só metadados: IDs, tempos, confiança, contagem de casos e avaliações.
 
+### Kill Switch de emergência
+
+Com `RESOLVEAI_ADMIN_TOKEN` configurado, um administrador pode consultar e
+controlar o Kill Switch pelas rotas `/admin/killswitch`,
+`/admin/killswitch/activate` e `/admin/killswitch/deactivate`, enviando
+`Authorization: Bearer <RESOLVEAI_ADMIN_TOKEN>`. A ativação por arquivo é
+imediata, persiste no volume `backend_data` e bloqueia `/analyze` com HTTP 503,
+antes de chamar o provedor de IA. Para ativar, envie opcionalmente
+`{"motivo":"Investigação de incidente"}` ao endpoint `activate`.
+
+Também é possível ativá-lo pela variável `RESOLVEAI_KILLSWITCH=true`. Essa
+variável tem precedência: remover o arquivo não desativa o bloqueio enquanto
+ela estiver verdadeira. Alterações na configuração do container requerem a
+recriação do serviço; o controle pelas rotas administrativas não requer
+reinicialização.
+
 ---
 
 ## 🛠️ Desenvolvimento local (sem Docker)
@@ -280,6 +296,8 @@ Todas as opções estão comentadas no [`.env.example`](.env.example). As princi
 | `CLAUDE_MODEL` / `CLAUDE_EFFORT` | `claude-opus-5-5` / `medium` | Modelo e nível de esforço do Claude. |
 | `RESOLVEAI_API_TOKEN` | — | Se definido, o backend exige `Authorization: Bearer <token>`. O plugin envia o mesmo valor. |
 | `RESOLVEAI_ADMIN_TOKEN` | — | Token interno entre o GLPI e o backend para o Painel da IA (ninguém o digita). Sem ele, o painel fica desativado. |
+| `RESOLVEAI_KILLSWITCH` | `false` | `true`, `1`, `yes` ou `on` suspende `/analyze`; remover essa configuração não é necessário para controlar o arquivo de emergência. |
+| `KILLSWITCH_FILE_PATH` | `data/KILLSWITCH_ACTIVE` | Arquivo de bloqueio persistente; no Docker fica em `/app/data/KILLSWITCH_ACTIVE`, no volume `backend_data`. |
 | `TELEMETRY_DB_PATH` | `data/telemetry.db` | Arquivo SQLite da telemetria do painel. |
 | `RESOLVEAI_API_TIMEOUT` | `300` | Quanto tempo o plugin espera pela análise. |
 | `RAG_LIMIT` | `5` | Quantos casos parecidos buscar. |

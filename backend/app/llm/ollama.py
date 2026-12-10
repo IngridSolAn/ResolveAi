@@ -27,14 +27,14 @@ OLLAMA_SYSTEM_PROMPT = (
     SYSTEM_PROMPT
     + """
 COMO USAR OS CASOS RECUPERADOS
-- Os casos em "casos_recuperados_rag" já foram pré-selecionados por
-  similaridade. Compare cada um com o chamado atual.
+- Os casos em cada tag <caso> dentro de <historico_rag> já foram
+  pré-selecionados por similaridade. Compare cada um com o chamado atual.
 - Se um caso tiver o mesmo tipo de equipamento ou serviço e um sintoma
   parecido (ex.: dispositivo perdendo conexão Wi-Fi), ele É correlacionado:
   cite o ID dele (ex.: "chamado #12") no diagnóstico, explique a semelhança e
   use a solução dele como hipótese a verificar.
 - Use a frase "Não encontrei histórico semelhante no material recuperado do
-  GLPI." SOMENTE quando "casos_recuperados_rag" estiver vazio ou nenhum caso
+  GLPI." SOMENTE quando <historico_rag> estiver vazio ou nenhum caso
   tiver relação com o problema. Nunca use essa frase e cite um caso ao mesmo
   tempo.
 - Quando houver caso correlacionado, a confiança deve refletir isso (em geral
@@ -86,7 +86,7 @@ class OllamaAnalyzer:
             response = self.client.post("/api/chat", json=payload)
         except httpx.HTTPError as error:
             raise AnalysisError(
-                f"Não foi possível conectar ao Ollama: {error}"
+                f"Não foi possível conectar ao Ollama ({type(error).__name__})."
             ) from error
 
         if response.status_code == 404:
@@ -96,7 +96,7 @@ class OllamaAnalyzer:
             )
         if response.status_code >= 400:
             raise AnalysisError(
-                f"O Ollama retornou HTTP {response.status_code}: {response.text[:300]}"
+                f"O Ollama retornou HTTP {response.status_code}."
             )
 
         try:

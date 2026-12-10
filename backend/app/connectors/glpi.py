@@ -13,6 +13,7 @@ from html.parser import HTMLParser
 from typing import Any
 
 from app.core.models import ResolvedTicket
+from app.security import remove_hidden_content
 
 LOGGER = logging.getLogger("resolveai.connectors.glpi")
 
@@ -103,7 +104,7 @@ def clean_glpi_text(value: Any) -> str:
         return ""
 
     parser = TextExtractor()
-    parser.feed(str(value))
+    parser.feed(remove_hidden_content(str(value)))
     parser.close()
 
     text = "".join(parser.parts).replace("\xa0", " ")
