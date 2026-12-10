@@ -22,7 +22,58 @@ Este documento descreve controles pretendidos e o estado identificado no
 código. A presença de um controle parcial não significa que o sistema esteja
 pronto ou certificado para produção.
 
-## 2. Inventário preliminar de dados
+## 2. Marco legal e acompanhamento regulatório
+
+Esta seção é uma referência operacional, não um parecer jurídico. A organização
+responsável pelo tratamento deve confirmar a aplicabilidade das normas, as
+bases legais e as obrigações específicas com o Jurídico e o encarregado de
+proteção de dados.
+
+### Lei Geral de Proteção de Dados Pessoais (LGPD)
+
+A Lei nº 13.709/2018 aplica-se ao tratamento de dados pessoais, inclusive em
+meios digitais. Chamados, descrições, soluções, prompts e registros podem
+conter dados pessoais ou dados pessoais sensíveis, mesmo quando esses campos
+não fazem parte do esquema formal do ResolveAI.
+
+Para este sistema, a governança deve:
+
+- documentar finalidade, necessidade e base legal para cada fluxo; não presumir
+  consentimento nem legítimo interesse como base adequada. Dados pessoais
+  sensíveis exigem a avaliação das hipóteses específicas do art. 11;
+- observar os princípios do art. 6º, especialmente finalidade, adequação,
+  necessidade, transparência, segurança, prevenção, não discriminação e
+  responsabilização;
+- manter registro das operações de tratamento e avaliar a necessidade de
+  Relatório de Impacto à Proteção de Dados Pessoais (arts. 37 e 38);
+- definir como atender os direitos dos titulares previstos no art. 18 e avaliar
+  o direito de solicitar revisão previsto no art. 20 quando uma decisão que
+  afete interesses for tomada unicamente com base em tratamento automatizado;
+- avaliar medidas de segurança e resposta a incidentes (arts. 46 e 48), além
+  das condições para eventual transferência internacional de dados (art. 33),
+  antes de habilitar provedores externos.
+
+O ResolveAI deve permanecer assistivo: a pessoa responsável precisa poder
+avaliar e rejeitar as recomendações. Essa salvaguarda não substitui a análise
+jurídica sobre a aplicação do art. 20 nem as demais obrigações do controlador.
+
+### PL nº 2.338/2023 — marco legal da inteligência artificial
+
+Na consulta às fontes oficiais em 09/12/2026, o Senado registra a aprovação do
+projeto e seu envio à Câmara em 17/03/2025. A Câmara registra a proposição
+aguardando parecer de relator na Comissão Especial sobre Inteligência
+Artificial. Portanto, o PL é acompanhado como proposta legislativa e não deve
+ser apresentado neste documento como lei vigente. O controlador e o dono do
+produto devem acompanhar sua tramitação e reavaliar esta governança se houver
+aprovação, sanção ou regulamentação aplicável.
+
+Fontes oficiais:
+
+- [Lei nº 13.709/2018 — texto atualizado (Câmara dos Deputados)](https://www2.camara.leg.br/legin/fed/lei/2018/lei-13709-14-agosto-2018-787077-normaatualizada-pl.html)
+- [PL nº 2.338/2023 — tramitação no Senado Federal](https://www25.senado.leg.br/web/atividade/materias/-/materia/157233)
+- [PL nº 2.338/2023 — tramitação na Câmara dos Deputados](https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=2487262)
+
+## 3. Inventário preliminar de dados
 
 | Fluxo | Dados tratados | Finalidade | Persistência observada |
 |---|---|---|---|
@@ -38,7 +89,7 @@ informações de saúde ou outros dados pessoais/sensíveis não previstos no
 esquema. O ResolveAI não deve assumir que esses campos contêm apenas informação
 técnica.
 
-## 3. Fluxos e limites de confiança
+## 4. Fluxos e limites de confiança
 
 1. **CSV:** o usuário carrega o arquivo no Streamlit; os dados são validados e
    apresentados para pesquisa local. A aplicação não indica, por si só, a
@@ -62,7 +113,7 @@ O provedor, a região de processamento, os operadores/suboperadores, os
 contratos aplicáveis e os fluxos de rede implantados precisam ser confirmados
 no ambiente real. Não foi possível inferi-los apenas pelo repositório.
 
-## 4. Controles mínimos propostos
+## 5. Controles mínimos propostos
 
 ### Acesso e segregação
 
@@ -123,7 +174,7 @@ no ambiente real. Não foi possível inferi-los apenas pelo repositório.
   contenção, preservação de evidências, avaliação de impacto, escalonamento ao
   encarregado e comunicações exigidas pela organização.
 
-## 5. Lacunas observadas no repositório
+## 6. Lacunas observadas no repositório
 
 - `/audit`, `/notifications` e as ações de recorrência exigem o token
   administrativo; a autenticação de `/analyze` e `/feedback` continua opcional
@@ -153,7 +204,7 @@ no ambiente real. Não foi possível inferi-los apenas pelo repositório.
 As lacunas acima são observações do código e da documentação disponíveis; a
 implantação pode ter controles externos que ainda precisam ser inventariados.
 
-## 6. Papéis de governança propostos
+## 7. Papéis de governança propostos
 
 - **Controlador/responsável pelo GLPI:** organização que define finalidades,
   base legal, transparência, retenção e atendimento aos titulares. Confirmar a
@@ -172,12 +223,13 @@ implantação pode ter controles externos que ainda precisam ser inventariados.
 Uma mesma pessoa pode acumular funções apenas quando a segregação necessária e
 os conflitos de interesse tiverem sido avaliados.
 
-## 7. Decisões necessárias antes de produção
+## 8. Decisões necessárias antes de produção
 
 | Decisão | Responsável sugerido | Estado |
 |---|---|---|
 | Identificar controlador, encarregado e dono de cada conjunto de dados | Privacidade/Jurídico e negócio | Pendente |
 | Confirmar finalidades, base legal e aviso de privacidade aplicável | Controlador e Privacidade/Jurídico | Pendente |
+| Avaliar a necessidade de RIPD e documentar o acompanhamento do PL nº 2.338/2023 | Controlador, encarregado e Jurídico | Pendente |
 | Definir prazos de retenção por classe de dado, inclusive auditoria e RAG | Controlador, Jurídico e Segurança | Pendente |
 | Definir campos proibidos e regra de mascaramento para texto livre | Segurança, Privacidade e suporte | Pendente |
 | Confirmar perfis, autorização por endpoint e isolamento multi-entidade | Dono do produto e Segurança | Pendente |
@@ -185,7 +237,7 @@ os conflitos de interesse tiverem sido avaliados.
 | Aprovar procedimento de direitos dos titulares e de incidentes | Encarregado e Segurança | Pendente |
 | Testar descarte, exclusão no índice RAG e restauração de backup | Operações e auditoria | Pendente |
 
-## 8. Critérios de liberação
+## 9. Critérios de liberação
 
 Não liberar para produção com dados reais até que os itens pendentes acima
 tenham responsáveis e decisões registradas; os endpoints estejam protegidos;
@@ -193,7 +245,7 @@ as regras de acesso por chamado/entidade tenham testes; os prazos de retenção 
 descarte estejam implementados e verificados; e os processos de transparência,
 solicitações e incidentes estejam aprovados pela organização.
 
-## 9. Referências internas
+## 10. Referências internas
 
 - Integração e requisitos GLPI: [`glpi/plugins/resolveai/README.md`](glpi/plugins/resolveai/README.md)
 - Rotas da API: [`backend/app/main.py`](backend/app/main.py)

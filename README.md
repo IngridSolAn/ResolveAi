@@ -2,7 +2,7 @@
 
 **IA generativa a serviço do suporte de TI.** O ResolveAI lê o chamado que o analista acabou de abrir, encontra chamados parecidos que já foram resolvidos e sugere um diagnóstico, um nível de confiança e passos de teste, direto na tela do GLPI.
 
-🌐 **Entenda como a IA funciona, passo a passo:** [ingridsolan.github.io/ResolveAi]([(https://ingridsolan.com.br/ResolveAi/ResolveAi-index.htm]
+🌐 **Entenda como a IA funciona, passo a passo:** [ingridsolan.github.io/ResolveAi](https://ingridsolan.github.io/ResolveAi/)
 
 ![Assistente ResolveAI expandido em um chamado do GLPI](docs/img/assistente-expandido.png)
 
@@ -36,6 +36,8 @@ O ResolveAI usa **RAG (Retrieval-Augmented Generation)** para transformar esse h
 - **Isolamento por entidade.** A busca de casos parecidos nunca sai da entidade do chamado analisado, o que importa em ambientes com vários clientes.
 - **Só para analistas.** Usuários da interface simplificada, os que abrem chamados, não veem o assistente.
 - **Cache de análises.** Reabrir um chamado sem alterações mostra o resultado na hora.
+- **Apoio à priorização.** A análise também sugere setor, impacto, urgência, prioridade, prazo de SLA e alerta de recorrência para revisão humana.
+- **Operação auditável.** Decisões de recorrência, eventos de auditoria e notificações pendentes são gerenciados por endpoints administrativos protegidos por token.
 - **Avaliação dos analistas.** Botões 👍 *Ajudou* / 👎 *Não ajudou* em cada sugestão.
 - **Painel da IA dentro do GLPI (só Super-Admin).** Em *Ferramentas → Painel da IA*: volume, tempo de resposta, confiança, uso do histórico, avaliações e erros, sem guardar o texto dos chamados.
 - **Arquitetura agnóstica.** O núcleo não conhece o GLPI; outras ferramentas de chamados entram como novos conectores.
@@ -288,6 +290,8 @@ Todas as opções estão comentadas no [`.env.example`](.env.example). As princi
 ---
 
 ## 🔒 Segurança e privacidade
+
+Consulte a [proposta de proteção de dados e governança](PROTECAO-DADOS-GOVERNANCA.md) para o inventário preliminar de dados, os controles propostos e as decisões que ainda precisam ser validadas antes do uso em produção. O documento não é uma política aprovada nem um parecer jurídico.
 
 - **Segredos fora do código.** O `.env` é ignorado pelo git; use o `.env.example` como modelo.
 - **Proxy no servidor.** O navegador nunca fala com o backend: o plugin PHP valida a sessão, o perfil de analista e a permissão de leitura do chamado, e só então chama a API.
