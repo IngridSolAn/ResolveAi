@@ -20,6 +20,7 @@
       <nav aria-label="Seções">
         <a href="#problema">O problema</a>
         <a href="#como-funciona">Como funciona</a>
+        <a href="#ticket-manager">Ticket Manager</a>
         <a href="#rag">O que é RAG</a>
         <a href="#confianca">Segurança</a>
         <a href="#arquitetura">Arquitetura</a>
@@ -163,13 +164,35 @@
       </div>
     </section>
 
+    <!-- TICKET MANAGER -->
+    <section class="section alt" id="ticket-manager">
+      <div class="wrap">
+        <h2>Ticket Manager com triagem assistida</h2>
+        <p class="section-lead">O ResolveAI atua como gestor s&ecirc;nior de chamados e copiloto da equipe: consulta casos resolvidos parecidos e recomenda o pr&oacute;ximo encaminhamento para o t&eacute;cnico avaliar.</p>
+        <div class="cards three">
+          <article class="card">
+            <h3>Encaminhamento fundamentado</h3>
+            <p>A an&aacute;lise sugere n&iacute;vel N1, N2 ou N3, categoria, setor, impacto, urg&ecirc;ncia e prioridade, explicando o motivo do encaminhamento.</p>
+          </article>
+          <article class="card">
+            <h3>Confirma&ccedil;&atilde;o humana</h3>
+            <p>O plugin apresenta uma pr&eacute;via da triagem. Grupo, categoria, impacto e urg&ecirc;ncia s&oacute; s&atilde;o aplicados depois da confirma&ccedil;&atilde;o; a prioridade &eacute; calculada pela matriz do GLPI.</p>
+          </article>
+          <article class="card">
+            <h3>Escopo preservado</h3>
+            <p>A triagem n&atilde;o altera o SLA, status, relato, solu&ccedil;&atilde;o ou solicitante, e n&atilde;o fecha o chamado. A equipe deve validar recomenda&ccedil;&otilde;es e solu&ccedil;&otilde;es hist&oacute;ricas antes de agir.</p>
+          </article>
+        </div>
+        <p class="note">A confirma&ccedil;&atilde;o exclusiva para supervisores dos grupos N1/N2/N3 ainda est&aacute; em implementa&ccedil;&atilde;o. No estado atual, o plugin usa as permiss&otilde;es nativas de atualiza&ccedil;&atilde;o e atribui&ccedil;&atilde;o do GLPI.</p>
+      </div>
+    </section>
     <!-- CONFIANÇA -->
     <section class="section" id="confianca">
       <div class="wrap">
         <h2>Segurança, privacidade e confiança</h2>
         <p class="section-lead">IA em suporte de TI lida com dados de clientes e de infraestrutura. Estes cuidados fazem parte do projeto desde o começo:</p>
         <ul class="checks">
-          <li><strong>A IA sugere, não decide.</strong> O ResolveAI não altera, responde nem fecha chamados.</li>
+          <li><strong>Sem alterações automáticas.</strong> O ResolveAI só aplica a triagem após confirmação de uma pessoa com permissão no GLPI; não responde nem fecha chamados.</li>
           <li><strong>Isolamento por entidade.</strong> A busca de casos parecidos nunca mistura clientes ou entidades diferentes.</li>
           <li><strong>Só para analistas.</strong> Usuários que abrem chamados não veem o assistente; o servidor também recusa o acesso.</li>
           <li><strong>Menos "alucinação".</strong> A IA só pode afirmar o que está no chamado ou nos casos recuperados, e deve dizer quando não sabe.</li>
