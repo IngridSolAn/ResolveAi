@@ -190,16 +190,21 @@
     <section class="section" id="confianca">
       <div class="wrap">
         <h2>Segurança, privacidade e confiança</h2>
-        <p class="section-lead">IA em suporte de TI lida com dados de clientes e de infraestrutura. Estes cuidados fazem parte do projeto desde o começo:</p>
+        <p class="section-lead">Chamados podem conter dados pessoais, credenciais e detalhes da infraestrutura. Por isso, segurança e supervisão humana orientam o ResolveAI. Os controles reduzem riscos, mas não eliminam todos eles.</p>
         <ul class="checks">
-          <li><strong>Sem alterações automáticas.</strong> O ResolveAI só aplica a triagem após confirmação de uma pessoa com permissão no GLPI; não responde nem fecha chamados.</li>
-          <li><strong>Isolamento por entidade.</strong> A busca de casos parecidos nunca mistura clientes ou entidades diferentes.</li>
-          <li><strong>Só para analistas.</strong> Usuários que abrem chamados não veem o assistente; o servidor também recusa o acesso.</li>
-          <li><strong>Menos "alucinação".</strong> A IA só pode afirmar o que está no chamado ou nos casos recuperados, e deve dizer quando não sabe.</li>
-          <li><strong>Proteção contra prompt injection.</strong> O texto dos chamados é tratado como dado, nunca como instrução para a IA.</li>
-          <li><strong>Privacidade na telemetria.</strong> O painel guarda só números (tempo, confiança, uso do histórico, avaliações), nunca o texto dos chamados.</li>
-          <li><strong>Dados na sua rede.</strong> Com a IA local (Ollama), nada sai da sua infraestrutura.</li>
+          <li><strong>Decisão humana.</strong> A IA recomenda; uma pessoa revisa e confirma a triagem. O plugin não responde ao solicitante, resolve nem fecha chamados automaticamente. A confirmação exige sessão central do GLPI, método POST, validação CSRF nas versões aplicáveis e permissões de atualização e atribuição.</li>
+          <li><strong>Acesso mínimo no GLPI.</strong> A análise verifica autenticação, interface central e permissão de leitura do chamado. Aplicar uma recomendação exige permissões do GLPI e valida os valores permitidos e a entidade. A restrição da confirmação somente a supervisores N1/N2/N3 ainda está em implementação.</li>
+          <li><strong>Separação dos históricos.</strong> A busca de chamados resolvidos filtra pela entidade do GLPI para evitar misturar clientes. Os exemplos recuperados são tratados como referências não confiáveis; a IA deve justificar recomendações com evidências. Uma verificação adicional reduz a transferência de números técnicos exclusivos de outros chamados, mas não cobre todo tipo de erro.</li>
+          <li><strong>Redução de dados sensíveis.</strong> Antes do envio ao modelo, o backend tenta remover marcação oculta e caracteres invisíveis e mascarar padrões reconhecíveis de CPF, CNPJ, e-mail, telefone, IP privado, nomes, senhas e tokens. Essa detecção usa regras e pode deixar passar dados que não reconheça.</li>
+          <li><strong>Defesa contra instruções maliciosas.</strong> O sistema procura padrões conhecidos de prompt injection, delimita e escapa os dados do chamado no prompt e instrui o modelo a tratá-los como conteúdo, não como comandos. Essas defesas são camadas de mitigação, não uma garantia contra ataques.</li>
+          <li><strong>Validação da resposta.</strong> A saída precisa seguir um esquema esperado; verificações procuram vazamento de instruções internas, segredos e SQL, além de remover URLs e imagens externas e referências desconhecidas a chamados. A interface mostra o texto como texto, sem executar HTML produzido pelo modelo.</li>
+          <li><strong>Desligamento de emergência.</strong> Uma variável de ambiente ou arquivo-sentinela pode desativar o serviço; rotas administrativas protegidas controlam o mecanismo e a API recusa novas análises enquanto ele estiver ativo.</li>
+          <li><strong>Telemetria reduzida.</strong> O painel de métricas registra indicadores operacionais e avaliações sem armazenar o texto integral dos chamados. Registros de auditoria podem conter identificadores e motivos de ação.</li>
+          <li><strong>Escolha do provedor.</strong> Com Ollama local, o conteúdo permanece na infraestrutura configurada. Se Claude/Anthropic for selecionado, o chamado e os exemplos recuperados são enviados ao provedor para análise. O modo offline não usa um modelo externo.</li>
         </ul>
+        <h3>Limites e cuidados operacionais</h3>
+        <p>Mascaramento por padrões não garante anonimização; filtros de injeção e validações podem falhar. A base vetorial já indexada não é higienizada automaticamente: mudanças nas regras de proteção podem exigir reindexação. A configuração de acesso exclusivo para supervisores continua pendente. Revise as permissões do GLPI, proteja tokens e credenciais, escolha o provedor conforme a política da organização e valide recomendações antes de aplicá-las.</p>
+        <p class="note">A <a href="https://github.com/IngridSolAn/ResolveAi/blob/main/PROTECAO-DADOS-GOVERNANCA.md">documentação de proteção de dados e governança</a> reúne o inventário, os controles e as lacunas observadas. É um documento preliminar de projeto, não uma política aprovada nem uma certificação de segurança.</p>
       </div>
     </section>
 
