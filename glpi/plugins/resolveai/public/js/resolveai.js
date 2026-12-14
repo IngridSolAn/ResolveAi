@@ -119,7 +119,14 @@
             Array.isArray(payload.passos_sugeridos_de_teste) &&
             payload.passos_sugeridos_de_teste.every(function (step) {
                 return typeof step === 'string' && step.trim() !== '';
-            })
+            }) &&
+            (payload.support_level === undefined ||
+                ['N1', 'N2', 'N3'].includes(payload.support_level)) &&
+            (payload.category_recommendation === undefined ||
+                payload.category_recommendation === null ||
+                typeof payload.category_recommendation === 'string') &&
+            (payload.routing_reason === undefined ||
+                typeof payload.routing_reason === 'string')
         );
     }
 
@@ -142,10 +149,10 @@
         // --- Robô (botão) ---
         const launcher = el('button', 'resolveai-launcher');
         launcher.type = 'button';
-        launcher.setAttribute('aria-label', 'Abrir o Assistente ResolveAI');
+        launcher.setAttribute('aria-label', 'Abrir o Gestor Sênior de Chamados ResolveAI');
         launcher.setAttribute('aria-expanded', 'false');
         launcher.insertAdjacentHTML('afterbegin', ROBOT_SVG);
-        const tooltip = el('span', 'resolveai-tooltip', 'Assistente ResolveAI');
+        const tooltip = el('span', 'resolveai-tooltip', 'Gestor Sênior de Chamados ResolveAI');
         launcher.appendChild(tooltip);
 
         // --- Painel ---
@@ -159,7 +166,7 @@
         const avatar = el('span', 'resolveai-avatar');
         avatar.insertAdjacentHTML('afterbegin', ROBOT_SVG);
         const titles = el('div', 'resolveai-titles');
-        const title = el('h2', 'resolveai-title', 'Assistente ResolveAI');
+        const title = el('h2', 'resolveai-title', 'Gestor Sênior de Chamados ResolveAI');
         title.id = 'resolveai-panel-title';
         const subtitle = el(
             'p',
@@ -299,13 +306,36 @@
                 );
             }
             if (
+                ['N1', 'N2', 'N3'].includes(payload.support_level)
+                && typeof payload.routing_reason === 'string'
+            ) {
+                const routeDetails = [
+                    'Nível recomendado: ' + payload.support_level,
+                    payload.category_recommendation
+                        ? 'Categoria: ' + payload.category_recommendation
+                        : 'Sem categoria específica recomendada; categoria atual será mantida.',
+                    payload.routing_reason,
+                ].join('\n');
+                body.appendChild(
+                    section('Encaminhamento sugerido', el('p', 'resolveai-text', routeDetails))
+                );
+            }
+            if (
+                ['N1', 'N2', 'N3'].includes(payload.support_level)
+                && ['Alto', 'Medio', 'Baixo'].includes(payload.impact)
+                && ['Alta', 'Media', 'Baixa'].includes(payload.urgency)
+                && ['P1', 'P2', 'P3', 'P4'].includes(payload.priority)
+            ) {
+                body.appendChild(buildApplyRecommendation(payload));
+            }
+            if (
                 payload.sla
                 && Number.isInteger(payload.sla.response_minutes)
                 && Number.isInteger(payload.sla.resolution_minutes)
             ) {
                 body.appendChild(
                     section(
-                        'SLA sugerido',
+                        'Prazo de referência (não altera o SLA do GLPI)',
                         el(
                             'p',
                             'resolveai-text',
@@ -336,6 +366,78 @@
             body.appendChild(
                 el('p', 'resolveai-disclaimer', 'Sugestão gerada por IA. Valide antes de aplicar.')
             );
+        }
+
+        function buildApplyRecommendation(payload) {
+            const box = el('div', 'resolveai-apply');
+            const preview = [
+                'Grupo: ' + payload.support_level,
+                payload.category_recommendation
+                    ? 'Categoria: ' + payload.category_recommendation
+                    : 'Sem categoria recomendada; manter a atual.',
+                'Impacto: ' + payload.impact,
+                'Urgência: ' + payload.urgency,
+                'Prioridade recomendada: ' + payload.priority
+                    + ' (o GLPI calculará a prioridade pela matriz configurada).',
+                'O SLA atual do GLPI será preservado.',
+                'Status, relato, solução, solicitante e fechamento não serão alterados.',
+            ].join('\n');
+            const status = el('p', 'resolveai-apply-status');
+            status.setAttribute('role', 'status');
+            const button = el('button', 'btn btn-primary btn-sm', 'Confirmar e aplicar no GLPI');
+            button.type = 'button';
+            button.addEventListener('click', function () {
+                applyRecommendation(payload, button, status);
+            });
+            box.append(
+                el('p', 'resolveai-text', preview),
+                button,
+                status
+            );
+            return section('Prévia de triagem', box);
+        }
+
+        async function applyRecommendation(payload, button, status) {
+            button.disabled = true;
+            status.textContent = 'Aplicando triagem…';
+            const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+            if (typeof window.getAjaxCsrfToken === 'function') {
+                headers['X-Glpi-Csrf-Token'] = window.getAjaxCsrfToken();
+            }
+            try {
+                const response = await fetch(
+                    pluginBaseUrl() + '/front/apply_recommendation.php',
+                    {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: headers,
+                        body: JSON.stringify({
+                            ticket_id: ticketId,
+                            support_level: payload.support_level,
+                            category_recommendation: payload.category_recommendation || null,
+                            impact: payload.impact,
+                            urgency: payload.urgency,
+                        }),
+                    }
+                );
+                let result;
+                try {
+                    result = await response.json();
+                } catch (parseError) {
+                    throw new Error('O GLPI retornou uma resposta inesperada.');
+                }
+                if (!result || typeof result !== 'object' || Array.isArray(result)) {
+                    throw new Error('O GLPI retornou uma resposta inesperada.');
+                }
+                if (!response.ok) {
+                    throw new Error(result.error || 'Não foi possível aplicar a triagem.');
+                }
+                status.textContent = result.message || 'Triagem aplicada no GLPI.';
+                button.textContent = 'Triagem aplicada';
+            } catch (error) {
+                status.textContent = error.message || 'Não foi possível aplicar a triagem.';
+                button.disabled = false;
+            }
         }
 
         /** "Esta sugestão ajudou?" — alimenta o painel de administradores. */

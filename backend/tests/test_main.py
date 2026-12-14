@@ -384,6 +384,7 @@ def test_operational_recommendation_and_notifications_are_admin_protected() -> N
     recommendation = first.json()
     assert recommendation["priority"] == "P1"
     assert recommendation["sector"] == "Infraestrutura"
+    assert recommendation["support_level"] == "N3"
     assert recommendation["notification_required"] is True
     assert second.status_code == 200
 

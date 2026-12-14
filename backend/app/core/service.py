@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from app.core.models import AnalysisResult, SimilarCase, Ticket
+from app.core.models import AnalysisResult, ConfidenceLevel, SimilarCase, Ticket
 from app.core.ports import Analyzer, KnowledgeBase, TicketSource
 from app.security import (
     PromptInjectionDetected,
@@ -41,6 +42,57 @@ class AnalysisOutcome:
         text = self.result.diagnostico_e_evidencias
         return [case for case in self.used if f"#{case.id}" in text]
 
+
+_CASE_NUMBER = re.compile(r"(?<!\w)\d+(?!\w)")
+
+
+def _has_unverified_case_numbers(
+    ticket: Ticket, cases: list[SimilarCase], result: AnalysisResult
+) -> bool:
+    """Detect technical numbers copied into steps from retrieved cases only."""
+    current_text = f"{ticket.title}\n{ticket.description}"
+    current_numbers = set(_CASE_NUMBER.findall(current_text))
+    historical_numbers = {
+        number
+        for case in cases
+        for number in _CASE_NUMBER.findall(case.content)
+    }
+    historical_numbers.difference_update(current_numbers)
+    historical_numbers.difference_update(case.id for case in cases)
+    suggested_numbers = set(
+        _CASE_NUMBER.findall("\n".join(result.passos_sugeridos_de_teste))
+    )
+    return bool(historical_numbers.intersection(suggested_numbers))
+
+
+def _safe_historical_fallback(
+    ticket: Ticket, cases: list[SimilarCase]
+) -> AnalysisResult:
+    """Keep the similar-case signal while removing unverified old parameters."""
+    case_ids = ", ".join(f"#{case.id}" for case in cases[:3])
+    title = ticket.title or "sem título informado"
+    return AnalysisResult(
+        diagnostico_e_evidencias=(
+            f"O chamado atual ({title}) tem semelhança com o histórico recuperado "
+            f"({case_ids}). A resposta gerada reutilizou números técnicos presentes "
+            "somente nos casos anteriores; esses parâmetros foram omitidos. A causa "
+            "e a solução histórica são hipóteses que precisam ser validadas no "
+            "ambiente atual."
+        ),
+        nivel_de_confianca=ConfidenceLevel(
+            percentual=45,
+            justificativa=(
+                "Há casos anteriores semelhantes, mas os parâmetros específicos "
+                "deles não foram confirmados para este ambiente."
+            ),
+        ),
+        passos_sugeridos_de_teste=[
+            "Compare um coletor afetado com outro não afetado e registre o horário das desconexões.",
+            "Observe os registros e os níveis de sinal disponíveis para os equipamentos e a área atuais, sem alterar configurações.",
+            "Confira a configuração atual dos pontos de acesso e possíveis interferências usando somente consultas de leitura.",
+            "Se os dados confirmarem a hipótese, prepare uma proposta de mudança para revisão e aprovação do responsável técnico.",
+        ],
+    )
 
 def run_analysis(
     ticket: Ticket,
@@ -76,6 +128,12 @@ def run_analysis(
             if case.distance is None or case.distance <= max_distance
         ]
     result = analyzer.analyze(ticket, used)
+    if _has_unverified_case_numbers(ticket, used, result):
+        LOGGER.warning(
+            "Discarding technical numbers copied from historical cases in ticket %s.",
+            ticket.id,
+        )
+        result = _safe_historical_fallback(ticket, used)
     allowed_ids = {case.id for case in used}
     result_data = apply_output_guardrail(result.model_dump())
     result_data["diagnostico_e_evidencias"] = redact_unprovided_case_references(

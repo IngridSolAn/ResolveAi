@@ -140,6 +140,258 @@ def priority_for(impact: str, urgency: str) -> str:
     return "P3"
 
 
+ROUTING_RULES = (
+    (
+        "N3",
+        "Segurança",
+        (
+            "seguranca",
+            "malware",
+            "intrusao",
+            "ransomware",
+            "firewall principal",
+            "roteamento principal",
+        ),
+    ),
+    (
+        "N3",
+        "Servidores",
+        (
+            "queda de servidor",
+            "servidor indisponivel",
+            "servidores indisponiveis",
+            "servidor virtual",
+            "vmware",
+            "hyper-v",
+            "virtualizacao",
+        ),
+    ),
+    (
+        "N3",
+        "Banco de Dados",
+        (
+            "banco de dados",
+            "database",
+            "sql server",
+            "corrupcao de banco",
+            "lentidao critica de banco",
+        ),
+    ),
+    (
+        "N3",
+        "ERP",
+        (
+            "erp",
+            "wms",
+            "codigo fonte",
+            "arquitetura de sistema",
+            "bug no sistema",
+            "suporte do fabricante",
+            "fornecedor",
+        ),
+    ),
+    (
+        "N2",
+        "Hardware",
+        (
+            "hardware",
+            "troca de peca",
+            "substituicao de peca",
+            "falha na estacao",
+            "memoria",
+            "disco",
+        ),
+    ),
+    (
+        "N2",
+        "Rede Local",
+        (
+            "rede local",
+            "wi-fi",
+            "wifi",
+            "conectividade local",
+            "switch",
+            "roteador local",
+        ),
+    ),
+    (
+        "N2",
+        "Coletor de Dados",
+        ("coletor de dados", "coletor", "scanner"),
+    ),
+    (
+        "N2",
+        "Hardware",
+        ("permissoes complexas", "servidor de arquivos"),
+    ),
+    (
+        "N1",
+        "Acessos",
+        (
+            "senha",
+            "desbloqueio de conta",
+            "acesso basico",
+            "login",
+            "conta bloqueada",
+        ),
+    ),
+    (
+        "N1",
+        "Impressora",
+        ("impressora", "fila de impressao"),
+    ),
+    (
+        "N1",
+        "Software Básico",
+        (
+            "instalacao de software",
+            "software homologado",
+            "configuracao basica de email",
+            "configuracao basica de e-mail",
+        ),
+    ),
+    (
+        "N1",
+        "Dúvidas",
+        ("duvida", "orientacao", "como fazer"),
+    ),
+)
+
+
+def recommend_support_route(payload: dict[str, Any]) -> dict[str, str | None]:
+    title = str(payload.get("title", ""))
+    description = str(payload.get("description", ""))
+    category = str(payload.get("category") or "")
+    text = normalize(f"{category} {title} {description}")
+    category_text = normalize(category)
+    category_rules = (
+        ("N3", "Servidores", ("servidores",)),
+        ("N3", "Banco de Dados", ("banco de dados",)),
+        ("N3", "ERP", ("erp",)),
+        ("N3", "Segurança", ("seguranca",)),
+        ("N2", "Hardware", ("hardware",)),
+        ("N2", "Rede Local", ("rede local",)),
+        ("N2", "Coletor de Dados", ("coletor de dados",)),
+        ("N1", "Acessos", ("acessos",)),
+        ("N1", "Dúvidas", ("duvidas",)),
+        ("N1", "Impressora", ("impressora",)),
+        ("N1", "Software Básico", ("software basico",)),
+    )
+    for level, category_name, terms in ROUTING_RULES:
+        if level == "N3" and any(term in text for term in terms):
+            return {
+                "support_level": level,
+                "category_recommendation": category_name,
+                "routing_reason": (
+                    f"Regra de {level}: o chamado corresponde ao tema "
+                    f"{category_name}."
+                ),
+            }
+
+    for level, category_name, terms in category_rules:
+        if level == "N3" and any(term in category_text for term in terms):
+            return {
+                "support_level": level,
+                "category_recommendation": category_name,
+                "routing_reason": (
+                    f"A categoria atual corresponde à fila de atendimento {level}."
+                ),
+            }
+
+    impact = normalize(str(payload.get("impact") or ""))
+    urgency = normalize(str(payload.get("urgency") or ""))
+    critical_terms = (
+        "critico",
+        "empresa parada",
+        "setor parado",
+        "producao parada",
+        "todos os usuarios",
+        "servico indisponivel",
+    )
+    if any(term in text for term in critical_terms) or (
+        impact in {"alto", "muito alto", "5"}
+        and urgency in {"alta", "muito alta", "critica", "5"}
+    ):
+        return {
+            "support_level": "N3",
+            "category_recommendation": None,
+            "routing_reason": (
+                "Impacto ou urgência crítica exige avaliação do suporte especializado N3."
+            ),
+        }
+
+    escalation_terms = (
+        "escalonado pelo n1",
+        "nao resolvido pelo n1",
+        "nao resolvido no n1",
+        "nao resolvido dentro do sla",
+        "sla do n1 vencido",
+        "sla estourado",
+    )
+    escalated = payload.get("escalated_by_n1") is True or any(
+        term in text for term in escalation_terms
+    )
+    if escalated:
+        return {
+            "support_level": "N2",
+            "category_recommendation": None,
+            "routing_reason": (
+                "O chamado foi escalonado pelo N1 e requer investigação do N2."
+            ),
+        }
+
+    for level, category_name, terms in category_rules:
+        if level == "N2" and any(term in category_text for term in terms):
+            return {
+                "support_level": level,
+                "category_recommendation": category_name,
+                "routing_reason": (
+                    f"A categoria atual corresponde à fila de atendimento {level}."
+                ),
+            }
+
+    for level, category_name, terms in ROUTING_RULES:
+        if level == "N2" and any(term in text for term in terms):
+            return {
+                "support_level": level,
+                "category_recommendation": category_name,
+                "routing_reason": (
+                    f"Regra de {level}: o chamado corresponde ao tema "
+                    f"{category_name}."
+                ),
+            }
+
+    for level, category_name, terms in category_rules:
+        if level == "N1" and any(term in category_text for term in terms):
+            return {
+                "support_level": level,
+                "category_recommendation": category_name,
+                "routing_reason": (
+                    f"A categoria atual corresponde à fila de atendimento {level}."
+                ),
+            }
+
+    for level, category_name, terms in ROUTING_RULES:
+        if level == "N1" and any(term in text for term in terms):
+            return {
+                "support_level": level,
+                "category_recommendation": category_name,
+                "routing_reason": (
+                    f"Regra de {level}: o chamado corresponde ao tema "
+                    f"{category_name}."
+                ),
+            }
+
+    return {
+        "support_level": "N1",
+        "category_recommendation": None,
+        "routing_reason": (
+            "Encaminhamento inicial para triagem; não há evidência suficiente "
+            "para recomendar um nível mais especializado."
+        ),
+    }
+
+
 def sla_for(priority: str) -> dict[str, int]:
     return {
         "P1": {"response_minutes": 15, "resolution_minutes": 240},
@@ -193,6 +445,7 @@ def classify_ticket(payload: dict[str, Any]) -> dict[str, Any]:
     sector = str(payload.get("sector") or detect_sector(title, description)).strip()
     priority = priority_for(impact, urgency)
     sla = sla_for(priority)
+    route = recommend_support_route(payload)
     now = utc_now()
     resolution_deadline = now + timedelta(minutes=sla["resolution_minutes"])
     key = recurrence_key(ticket_id, sector, asset_id, title)
@@ -251,6 +504,7 @@ def classify_ticket(payload: dict[str, Any]) -> dict[str, Any]:
         "impact": impact,
         "urgency": urgency,
         "priority": priority,
+        **route,
         "sla": sla,
         "sla_resolution_deadline": resolution_deadline.isoformat(),
         "recurrence": {

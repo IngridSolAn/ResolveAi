@@ -57,7 +57,7 @@ Há dois códigos independentes:
 
 - **Isolamento por tenant**: toda busca vetorial filtra por `tenant_id` (no GLPI, `entities_id`, enviado pelo plugin depois de checar `Ticket::can(READ)`). Sem `tenant_id`, a análise roda sem RAG. Nunca aceite um tenant livre do cliente para ampliar o escopo.
 - **Prompt** (`prompts.py`): trata o conteúdo do chamado e dos casos como dado não confiável e exige a frase literal `"Não encontrei histórico semelhante no material recuperado do GLPI."` quando não há caso correlacionado (há testes para isso). O Ollama usa `OLLAMA_SYSTEM_PROMPT` (prompt base + orientação extra + schema) e remove essa frase quando o diagnóstico cita um caso, porque modelos pequenos fazem as duas coisas ao mesmo tempo.
-- A IA só sugere; não altera nem fecha chamados no GLPI.
+- A IA só sugere; um técnico pode confirmar a aplicação de grupo, categoria, impacto e urgência no GLPI. A prioridade é calculada pela matriz do GLPI; o SLA existente é preservado. A ação nunca altera status, relato, solução, solicitante nem fecha chamados.
 - Mudar o formato dos documentos ou dos metadados no Chroma exige reindexar: apagar a coleção e o arquivo de estado (`RAG_STATE_PATH`).
 
 ### Plugin GLPI (`glpi/plugins/resolveai/`)

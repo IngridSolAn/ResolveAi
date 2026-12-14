@@ -45,29 +45,25 @@ The GLPI plugin validates this response and renders each block separately using
 text nodes, not model-generated HTML. Configure HTTPS in production; the plugin
 verifies TLS certificates and does not follow redirects.
 
-<<<<<<< HEAD
-The ResolveAI FastAPI backend exposes `/health`, `/analyze`, `/recurrences/decisions`,
-`/notifications`, and `/audit`. Set `RESOLVEAI_API_URL` to the `/analyze`
-endpoint in production.
-
-The agent recommends sector, impact, urgency, priority and SLA. It never closes
-the ticket or confirms recurrence automatically. Recurrence and planned
-maintenance decisions require an authorized manager and are persisted in the
-append-only audit tables.
-=======
 The ResolveAI FastAPI backend exposes `/health`, `/analyze`, `/feedback`,
-`/admin/metrics`, `/admin/analyses`, `/recurrences/decisions`, `/audit`,
-`/notifications`, and `/notifications/{id}/mark-sent`. The analysis also
-returns an operational recommendation with sector, impact, urgency, priority,
-SLA, and a recurrence warning; it remains a suggestion for human review and
-never closes a ticket or confirms recurrence automatically.
+`/admin/metrics`, `/admin/analyses`, `/recurrences/decisions`,
+`/notifications`, and `/audit`. Set `RESOLVEAI_API_URL` to the `/analyze`
+endpoint.
 
-The recurrence, audit, and notification-management endpoints require the
-separate `RESOLVEAI_ADMIN_TOKEN`. `/analyze` and `/feedback` use
-`RESOLVEAI_API_TOKEN` when configured. A manager notification is added to the
-outbox only when a manager value is supplied by a trusted caller.
->>>>>>> port/resolveai-governance
+ResolveAI acts as a senior ticket manager assistant: it recommends sector,
+support level, category, impact, urgency, priority, SLA reference, and whether
+a recurrence needs review. These are recommendations for the technician to
+assess. The GLPI plugin shows a preview and applies the selected group,
+category, impact, and urgency only after the technician confirms. GLPI
+calculates priority from its own matrix; the existing SLA is preserved. The
+plugin does not change ticket status, description, solution, requester, or
+close the ticket. Recurrence decisions require an authorized manager and are
+recorded in the audit tables.
 
+The recurrence, audit, and notification-management endpoints require
+`RESOLVEAI_ADMIN_TOKEN`. `/analyze` and `/feedback` use
+`RESOLVEAI_API_TOKEN` when configured. Manager notifications are added to
+the outbox only when a manager value is supplied by a trusted caller.
 ## Layout
 
 - `setup.php`: plugin metadata, GLPI version compatibility, and assets

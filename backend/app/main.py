@@ -52,6 +52,10 @@ class TicketAnalysisRequest(BaseModel):
     asset_id: str | None = Field(default=None, max_length=256)
     sector: str | None = Field(default=None, max_length=256)
     manager: str | None = Field(default=None, max_length=256)
+    category: str | None = Field(default=None, max_length=512)
+    impact: str | int | None = Field(default=None)
+    urgency: str | int | None = Field(default=None)
+    escalated_by_n1: bool = False
     # Escopo de isolamento (no GLPI, o entities_id do chamado). Sem ele, a
     # análise é feita sem consultar o histórico.
     tenant_id: int | str | None = None
@@ -67,6 +71,9 @@ class AnalyzeResponse(AnalysisResult):
     impact: str
     urgency: str
     priority: str
+    support_level: str
+    category_recommendation: str | None
+    routing_reason: str
     sla: dict[str, int]
     sla_resolution_deadline: str
     recurrence: dict[str, Any]
@@ -351,6 +358,10 @@ def analyze(
                 "asset_id": request.asset_id,
                 "sector": request.sector,
                 "manager": request.manager,
+                "category": request.category,
+                "impact": request.impact,
+                "urgency": request.urgency,
+                "escalated_by_n1": request.escalated_by_n1,
             }
         )
     except Exception as error:
@@ -395,6 +406,9 @@ def analyze(
         impact=operational["impact"],
         urgency=operational["urgency"],
         priority=operational["priority"],
+        support_level=operational["support_level"],
+        category_recommendation=operational["category_recommendation"],
+        routing_reason=operational["routing_reason"],
         sla=operational["sla"],
         sla_resolution_deadline=operational["sla_resolution_deadline"],
         recurrence=operational["recurrence"],

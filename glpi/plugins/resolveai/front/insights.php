@@ -30,6 +30,20 @@ $ticketDescription = html_entity_decode(
     ENT_QUOTES | ENT_HTML5,
     'UTF-8'
 );
+$categoryName = '';
+$categoryId = (int) ($ticket->fields['itilcategories_id'] ?? 0);
+if ($categoryId > 0) {
+    $category = new ITILCategory();
+    if (!$category->getFromDB($categoryId)) {
+        error_log('[resolveai] Could not load the current ticket category.');
+        resolveai_json_response(500, ['error' => 'Could not load the ticket category.']);
+    }
+    $categoryName = (string) (
+        $category->fields['completename']
+        ?? $category->fields['name']
+        ?? ''
+    );
+}
 
 // A IA local (Ollama) pode levar alguns minutos em máquinas sem GPU.
 $apiTimeout = (int) getenv('RESOLVEAI_API_TIMEOUT');
@@ -41,6 +55,9 @@ if ($apiTimeout < 10) {
     'ticket_id'   => (int) $ticketId,
     'title'       => $ticketTitle,
     'description' => $ticketDescription,
+    'category'    => $categoryName,
+    'impact'      => $ticket->fields['impact'] ?? null,
+    'urgency'     => $ticket->fields['urgency'] ?? null,
     // Isola o RAG: só busca casos parecidos na mesma entidade do chamado.
     'tenant_id'   => (int) $ticket->fields['entities_id'],
     // "Analisar novamente" no assistente ignora o cache do backend.
@@ -68,6 +85,19 @@ if (
     || trim($result['nivel_de_confianca']['justificativa']) === ''
     || !isset($result['passos_sugeridos_de_teste'])
     || !is_array($result['passos_sugeridos_de_teste'])
+    || (
+        isset($result['support_level'])
+        && !in_array($result['support_level'], ['N1', 'N2', 'N3'], true)
+    )
+    || (
+        array_key_exists('category_recommendation', $result)
+        && $result['category_recommendation'] !== null
+        && !is_string($result['category_recommendation'])
+    )
+    || (
+        isset($result['routing_reason'])
+        && (!is_string($result['routing_reason']) || trim($result['routing_reason']) === '')
+    )
 ) {
     error_log('[resolveai] API response did not match the insights JSON contract.');
     resolveai_json_response(502, ['error' => 'ResolveAI API returned an invalid response.']);
@@ -90,25 +120,16 @@ resolveai_json_response(200, [
     'diagnostico_e_evidencias'  => $result['diagnostico_e_evidencias'],
     'nivel_de_confianca'        => $result['nivel_de_confianca'],
     'passos_sugeridos_de_teste' => $result['passos_sugeridos_de_teste'],
-<<<<<<< HEAD
-    'ticket_id' => $ticketId,
-    'sector' => $result['sector'] ?? null,
-    'impact' => $result['impact'] ?? null,
-    'urgency' => $result['urgency'] ?? null,
-    'priority' => $result['priority'] ?? null,
-    'sla' => $result['sla'] ?? null,
-    'sla_resolution_deadline' => $result['sla_resolution_deadline'] ?? null,
-    'recurrence' => $result['recurrence'] ?? null,
-    'notification_required' => $result['notification_required'] ?? false,
-=======
     'ticket_id'                 => $result['ticket_id'] ?? $ticketId,
     'sector'                    => $result['sector'] ?? null,
     'impact'                    => $result['impact'] ?? null,
     'urgency'                   => $result['urgency'] ?? null,
     'priority'                  => $result['priority'] ?? null,
+    'support_level'             => $result['support_level'] ?? null,
+    'category_recommendation'   => $result['category_recommendation'] ?? null,
+    'routing_reason'             => $result['routing_reason'] ?? null,
     'sla'                       => $result['sla'] ?? null,
     'sla_resolution_deadline'   => $result['sla_resolution_deadline'] ?? null,
     'recurrence'                => $result['recurrence'] ?? null,
     'notification_required'     => $result['notification_required'] ?? false,
->>>>>>> port/resolveai-governance
 ]);
